@@ -4,6 +4,8 @@
 [Omarchy](https://omarchy.org)** — hold a chord, a ring appears at your cursor,
 a live preview shows exactly where the window will land, release to snap.
 
+![omarchy-loop demo](demo.gif)
+
 Built for people who prefer macOS-style floating window management over
 automatic tiling. No daemon, no extra process — it runs as an Omarchy shell
 plugin inside the Quickshell instance you already have.
