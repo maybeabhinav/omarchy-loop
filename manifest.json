@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "abhinav.loop",
+  "name": "Loop Ring",
+  "version": "1.0.0",
+  "author": "Abhinav Gupta",
+  "description": "Loop-style radial snap ring with live target preview",
+  "kinds": ["service"],
+  "keepLoaded": true,
+  "entryPoints": { "service": "Service.qml" }
+}
