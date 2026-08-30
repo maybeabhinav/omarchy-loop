@@ -36,7 +36,7 @@ Omarchy with Hyprland 0.56.
 ## Install
 
 ```sh
-omarchy plugin add https://github.com/AbhinavGupta-de/omarchy-loop --enable
+omarchy plugin add https://github.com/maybeabhinav/omarchy-loop --enable
 ```
 
 Then add the contents of [`loop-bindings.lua`](loop-bindings.lua) to your
