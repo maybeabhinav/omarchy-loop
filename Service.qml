@@ -151,150 +151,154 @@ Item {
     root.open = false
   }
 
-  LazyLoader {
-    active: root.open
+  // Direct PanelWindow with visible:root.open. A LazyLoader{ active }
+  // wrapping a PanelWindow stopped instantiating the overlay in
+  // quickshell 0.3.1; the visible-bound form maps/unmaps reliably.
+  PanelWindow {
+    id: panel
+    visible: root.open
+    // never resolve to null — fall back to the first live screen so a stale
+    // screen list after a monitor hotplug can't leave the ring homeless
+    screen: Quickshell.screens.find(s => s.name === (root.mon ? root.mon.name : "")) || Quickshell.screens[0] || null
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+    WlrLayershell.namespace: "athena-loop"
+    exclusionMode: ExclusionMode.Ignore
+    color: "transparent"
+    anchors { top: true; bottom: true; left: true; right: true }
 
-    PanelWindow {
-      id: panel
-      screen: Quickshell.screens.find(s => s.name === (root.mon ? root.mon.name : "")) || null
-      WlrLayershell.layer: WlrLayer.Overlay
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-      WlrLayershell.namespace: "athena-loop"
-      exclusionMode: ExclusionMode.Ignore
-      color: "transparent"
-      anchors { top: true; bottom: true; left: true; right: true }
-
-      // fast-release race: chord let go before grab delivered any event
-      Timer {
-        interval: 150; repeat: true; running: true
-        onTriggered: {
-          if (root.sawKeyEvent) { stop(); return }
-          modCheck.running = true
-        }
+    // fast-release race: chord let go before grab delivered any event.
+    // Gate on root.open — the PanelWindow is always instantiated now, so an
+    // ungated Timer would poll hyprctl every 150ms for the whole session.
+    Timer {
+      interval: 150; repeat: true; running: root.open
+      onTriggered: {
+        if (root.sawKeyEvent) { stop(); return }
+        modCheck.running = true
       }
-      Process {
-        id: modCheck
-        command: ["hyprctl", "eval",
-          'error(tostring((hl.is_key_down("Control_L") or hl.is_key_down("Control_R")) and (hl.is_key_down("Super_L") or hl.is_key_down("Super_R"))))']
-        stdout: StdioCollector {
-          onStreamFinished: {
-            if (!root.open || root.sawKeyEvent) return
-            if (!text.trim().endsWith("true")) {
-              if (root.selected >= 0 || root.selected === -2) root.apply(); else root.cancel()
-            }
+    }
+    Process {
+      id: modCheck
+      command: ["hyprctl", "eval",
+        'error(tostring((hl.is_key_down("Control_L") or hl.is_key_down("Control_R")) and (hl.is_key_down("Super_L") or hl.is_key_down("Super_R"))))']
+      stdout: StdioCollector {
+        onStreamFinished: {
+          if (!root.open || root.sawKeyEvent) return
+          if (!text.trim().endsWith("true")) {
+            if (root.selected >= 0 || root.selected === -2) root.apply(); else root.cancel()
           }
         }
       }
+    }
 
-      Item {
+    Item {
+      anchors.fill: parent
+      focus: true
+
+      Keys.onPressed: (event) => {
+        root.sawKeyEvent = true
+        if (event.key === Qt.Key_Escape) { root.cancel(); event.accepted = true }
+      }
+      Keys.onReleased: (event) => {
+        root.sawKeyEvent = true
+        const ctrlUp = event.key === Qt.Key_Control
+        const superUp = event.key === Qt.Key_Meta || event.key === Qt.Key_Super_L || event.key === Qt.Key_Super_R
+        const ctrlHeld = (event.modifiers & Qt.ControlModifier) && !ctrlUp
+        const superHeld = (event.modifiers & Qt.MetaModifier) && !superUp
+        if (!ctrlHeld || !superHeld) {
+          if (root.selected >= 0 || root.selected === -2) root.apply(); else root.cancel()
+        }
+      }
+
+      MouseArea {
         anchors.fill: parent
-        focus: true
-
-        Keys.onPressed: (event) => {
-          root.sawKeyEvent = true
-          if (event.key === Qt.Key_Escape) { root.cancel(); event.accepted = true }
-        }
-        Keys.onReleased: (event) => {
-          root.sawKeyEvent = true
-          const ctrlUp = event.key === Qt.Key_Control
-          const superUp = event.key === Qt.Key_Meta || event.key === Qt.Key_Super_L || event.key === Qt.Key_Super_R
-          const ctrlHeld = (event.modifiers & Qt.ControlModifier) && !ctrlUp
-          const superHeld = (event.modifiers & Qt.MetaModifier) && !superUp
-          if (!ctrlHeld || !superHeld) {
-            if (root.selected >= 0 || root.selected === -2) root.apply(); else root.cancel()
+        hoverEnabled: true
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onPositionChanged: (mouse) => {
+          const dx = mouse.x - root.originX
+          const dy = mouse.y - root.originY
+          const dist = Math.sqrt(dx * dx + dy * dy)
+          root.kbDir = ""
+          if (dist < 22) { root.selected = -1 }
+          else if (dist < 46) { root.selected = 8 }
+          else {
+            let ang = Math.atan2(dx, -dy) * 180 / Math.PI   // 0 = up, clockwise
+            if (ang < 0) ang += 360
+            root.selected = Math.round(ang / 45) % 8
           }
+          ring.requestPaint()
         }
-
-        MouseArea {
-          anchors.fill: parent
-          hoverEnabled: true
-          acceptedButtons: Qt.LeftButton | Qt.RightButton
-          onPositionChanged: (mouse) => {
-            const dx = mouse.x - root.originX
-            const dy = mouse.y - root.originY
-            const dist = Math.sqrt(dx * dx + dy * dy)
-            root.kbDir = ""
-            if (dist < 22) { root.selected = -1 }
-            else if (dist < 46) { root.selected = 8 }
-            else {
-              let ang = Math.atan2(dx, -dy) * 180 / Math.PI   // 0 = up, clockwise
-              if (ang < 0) ang += 360
-              root.selected = Math.round(ang / 45) % 8
-            }
-            ring.requestPaint()
-          }
-          onClicked: (mouse) => {
-            if (mouse.button === Qt.RightButton) { root.cancel(); return }
-            if (root.selected >= 0 || root.selected === -2) root.apply(); else root.cancel()
-          }
+        onClicked: (mouse) => {
+          if (mouse.button === Qt.RightButton) { root.cancel(); return }
+          if (root.selected >= 0 || root.selected === -2) root.apply(); else root.cancel()
         }
+      }
 
-        // live target preview
-        Rectangle {
-          id: preview
-          visible: root.selected >= 0 || root.selected === -2
-          // reference kbPreset + kbStep so cycling re-evaluates the binding
-          property var t: (root.selected === -2 && root.kbPreset && root.kbStep >= 0)
-            ? root.targetRect(-2)
-            : (root.selected >= 0 ? root.targetRect(root.selected) : null)
-          x: t ? t.x : 0
-          y: t ? t.y : 0
-          width: t ? t.w : 0
-          height: t ? t.h : 0
-          color: Qt.alpha(Color.accent, 0.22)
-          border.color: Color.accent
-          border.width: 3
-          radius: 10
-          Behavior on x { NumberAnimation { duration: 90 } }
-          Behavior on y { NumberAnimation { duration: 90 } }
-          Behavior on width { NumberAnimation { duration: 90 } }
-          Behavior on height { NumberAnimation { duration: 90 } }
-        }
+      // live target preview
+      Rectangle {
+        id: preview
+        visible: root.selected >= 0 || root.selected === -2
+        // reference kbPreset + kbStep so cycling re-evaluates the binding
+        property var t: (root.selected === -2 && root.kbPreset && root.kbStep >= 0)
+          ? root.targetRect(-2)
+          : (root.selected >= 0 ? root.targetRect(root.selected) : null)
+        x: t ? t.x : 0
+        y: t ? t.y : 0
+        width: t ? t.w : 0
+        height: t ? t.h : 0
+        color: Qt.alpha(Color.accent, 0.22)
+        border.color: Color.accent
+        border.width: 3
+        radius: 10
+        Behavior on x { NumberAnimation { duration: 90 } }
+        Behavior on y { NumberAnimation { duration: 90 } }
+        Behavior on width { NumberAnimation { duration: 90 } }
+        Behavior on height { NumberAnimation { duration: 90 } }
+      }
 
-        // the ring
-        Canvas {
-          id: ring
-          width: 240; height: 240
-          x: root.originX - 120
-          y: root.originY - 120
-          onPaint: {
-            const c = getContext("2d")
-            c.reset()
-            const cx = 120, cy = 120, r0 = 42, r1 = 112
-            for (let i = 0; i < 8; i++) {
-              const a0 = ((i * 45) - 112.5) * Math.PI / 180
-              const a1 = ((i * 45) - 67.5) * Math.PI / 180
-              c.beginPath()
-              c.arc(cx, cy, r1, a0, a1)
-              c.arc(cx, cy, r0, a1, a0, true)
-              c.closePath()
-              c.fillStyle = i === root.selected ? Qt.alpha(Color.accent, 0.85) : Qt.alpha(Color.background, 0.82)
-              c.fill()
-              c.strokeStyle = Qt.alpha(Color.foreground, 0.25)
-              c.lineWidth = 1
-              c.stroke()
-              // mini layout icon
-              const mid = ((i * 45) - 90) * Math.PI / 180
-              const ix = cx + Math.cos(mid) * 77, iy = cy + Math.sin(mid) * 77
-              const p = root.presets[i]
-              const mw = 26, mh = 17
-              c.fillStyle = i === root.selected ? Qt.alpha(Color.background, 0.9) : Qt.alpha(Color.foreground, 0.35)
-              c.fillRect(ix - mw / 2, iy - mh / 2, mw, mh)
-              c.fillStyle = i === root.selected ? Color.background : Color.accent
-              c.fillRect(ix - mw / 2 + p.fx * mw, iy - mh / 2 + p.fy * mh, p.fw * mw, p.fh * mh)
-            }
-            // center zone (almost-max)
+      // the ring
+      Canvas {
+        id: ring
+        width: 240; height: 240
+        x: root.originX - 120
+        y: root.originY - 120
+        onPaint: {
+          const c = getContext("2d")
+          c.reset()
+          const cx = 120, cy = 120, r0 = 42, r1 = 112
+          for (let i = 0; i < 8; i++) {
+            const a0 = ((i * 45) - 112.5) * Math.PI / 180
+            const a1 = ((i * 45) - 67.5) * Math.PI / 180
             c.beginPath()
-            c.arc(cx, cy, r0 - 6, 0, 2 * Math.PI)
-            c.fillStyle = root.selected === 8 ? Qt.alpha(Color.accent, 0.85) : Qt.alpha(Color.background, 0.82)
+            c.arc(cx, cy, r1, a0, a1)
+            c.arc(cx, cy, r0, a1, a0, true)
+            c.closePath()
+            c.fillStyle = i === root.selected ? Qt.alpha(Color.accent, 0.85) : Qt.alpha(Color.background, 0.82)
             c.fill()
             c.strokeStyle = Qt.alpha(Color.foreground, 0.25)
+            c.lineWidth = 1
             c.stroke()
-            c.fillStyle = root.selected === 8 ? Color.background : Qt.alpha(Color.foreground, 0.5)
-            c.fillRect(cx - 11, cy - 7, 22, 14)
+            // mini layout icon
+            const mid = ((i * 45) - 90) * Math.PI / 180
+            const ix = cx + Math.cos(mid) * 77, iy = cy + Math.sin(mid) * 77
+            const p = root.presets[i]
+            const mw = 26, mh = 17
+            c.fillStyle = i === root.selected ? Qt.alpha(Color.background, 0.9) : Qt.alpha(Color.foreground, 0.35)
+            c.fillRect(ix - mw / 2, iy - mh / 2, mw, mh)
+            c.fillStyle = i === root.selected ? Color.background : Color.accent
+            c.fillRect(ix - mw / 2 + p.fx * mw, iy - mh / 2 + p.fy * mh, p.fw * mw, p.fh * mh)
           }
-          Connections { target: root; function onSelectedChanged() { ring.requestPaint() } }
+          // center zone (almost-max)
+          c.beginPath()
+          c.arc(cx, cy, r0 - 6, 0, 2 * Math.PI)
+          c.fillStyle = root.selected === 8 ? Qt.alpha(Color.accent, 0.85) : Qt.alpha(Color.background, 0.82)
+          c.fill()
+          c.strokeStyle = Qt.alpha(Color.foreground, 0.25)
+          c.stroke()
+          c.fillStyle = root.selected === 8 ? Color.background : Qt.alpha(Color.foreground, 0.5)
+          c.fillRect(cx - 11, cy - 7, 22, 14)
         }
+        Connections { target: root; function onSelectedChanged() { ring.requestPaint() } }
       }
     }
   }
