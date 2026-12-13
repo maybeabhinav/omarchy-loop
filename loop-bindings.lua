@@ -2,8 +2,10 @@
 -- preview at the cursor; move toward a direction, release to snap. Two binds
 -- cover both press orders of the chord.
 local function loop_open()
-  hl.dispatch(hl.dsp.submap("loop"))
   hl.dispatch(hl.dsp.global("athena-loop:open"))
+  hl.timer(function()
+    hl.dispatch(hl.dsp.submap("reset"))
+  end, { timeout = 20000, type = "oneshot" })
 end
 o.bind("SUPER + Control_L", "Loop ring", loop_open)
 o.bind("CTRL + Super_L", "Loop ring", loop_open)
@@ -24,7 +26,12 @@ hl.define_submap("loop", function()
   hl.bind("SUPER + CTRL + M", sel("sel-br"))
   hl.bind("SUPER + CTRL + RETURN", sel("sel-max"))       -- maximize (bar visible)
   hl.bind("SUPER + CTRL + SPACE", sel("sel-almost"))     -- almost-maximize
-  hl.bind("SUPER + CTRL + ESCAPE", sel("cancel"))
+  for _, k in ipairs({ "SUPER + CTRL + ESCAPE", "ESCAPE" }) do
+    hl.bind(k, function()
+      hl.dispatch(hl.dsp.global("athena-loop:cancel"))
+      hl.dispatch(hl.dsp.submap("reset"))
+    end)
+  end
   hl.bind("catchall", function() end)
 end)
 hl.layer_rule({ match = { namespace = "athena-loop" }, no_anim = true })

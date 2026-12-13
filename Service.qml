@@ -130,6 +130,7 @@ Item {
         root.selected = -1
         root.sawKeyEvent = false
         root.modsHeld = true
+        Hyprland.dispatch('hl.dsp.submap("loop")')
         root.open = true
       }
     }
@@ -160,6 +161,7 @@ Item {
     // never resolve to null — fall back to the first live screen so a stale
     // screen list after a monitor hotplug can't leave the ring homeless
     screen: Quickshell.screens.find(s => s.name === (root.mon ? root.mon.name : "")) || Quickshell.screens[0] || null
+    Component.onDestruction: Hyprland.dispatch('hl.dsp.submap("reset")')
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
     WlrLayershell.namespace: "athena-loop"

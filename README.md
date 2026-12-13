@@ -26,12 +26,14 @@ plugin inside the Quickshell instance you already have.
 - Theme-reactive: draws with your Omarchy theme's colors.
 
 While the ring is open, a Hyprland submap suspends all other keybindings, so
-chord+letter combos can't trigger unrelated shortcuts.
+chord+letter combos can't trigger unrelated shortcuts. The submap starts only
+once the ring is on screen. `ESC` or a 20-second timeout always releases the
+keyboard.
 
 ## Requirements
 
 Omarchy (the Hyprland fork with the Lua `hl.*` config API) — tested on
-Omarchy with Hyprland 0.56.
+Omarchy 4.6 with Hyprland 0.57.
 
 ## Install
 
